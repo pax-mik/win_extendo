@@ -1,6 +1,7 @@
 from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wintypes
+import os
 import threading
 import time
 from datetime import datetime
@@ -90,8 +91,23 @@ class Expander:
         self.config.set_enabled(not self.config.is_enabled())
 
     # ── keyboard handler ───────────────────────────────────────────────────────
+    def _our_window_focused(self) -> bool:
+        """True when one of our own tkinter windows has focus — skip expansion."""
+        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value == os.getpid()
+
     def _on_press(self, key):
         if self._expanding:
+            return
+        # Clear buffer and skip when our settings window is in focus so that
+        # text typed into the GUI does not pollute the expansion buffer.
+        if self._our_window_focused():
+            with self._lock:
+                self._buffer = ""
             return
 
         char = None
@@ -182,7 +198,14 @@ class Expander:
             if sep_char in (" ", "\t"):
                 self._send_string(sep_char)
 
+            # Wait for all synthetic SendInput events to be drained by the
+            # pynput hook before releasing _expanding, otherwise the expansion
+            # text itself gets appended to the buffer.
+            time.sleep(0.08)
+
         finally:
+            with self._lock:
+                self._buffer = ""
             self._expanding = False
 
     # ── SendInput helpers ──────────────────────────────────────────────────────
