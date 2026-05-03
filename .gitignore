@@ -1,0 +1,15 @@
+# Build output
+dist/
+build/
+*.spec
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Generated files
+app.ico
+
+# IDE
+.vscode/
+.idea/
